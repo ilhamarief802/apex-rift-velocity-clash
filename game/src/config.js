@@ -1,61 +1,128 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
+// Every tuning number and colour in APEX RIFT: VELOCITY CLASH, in one place, so handling, feel and
+// look are all edited here rather than scattered through the simulation.
 
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
+/** Logical render surface. The renderer scales to the window; no rule below depends on screen size. */
+export const VIEW = { width: 1280, height: 720 };
 
 /** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
 export const STEP = 1 / 60;
 
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
-};
-
-export const LIVES = 3;
-
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
-};
-
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
-};
-
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
-
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
+/** Speed is simulated in world units a second; the HUD reads km/h through this scale. */
+export const SPEED_SCALE = 0.46;
 
 export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
+  void: '#070a14',
+  field: '#0b1020',
+  asphalt: '#232a3a',
+  asphaltWorn: '#2b3346',
+  kerbLight: '#f2f6ff',
+  kerbAccent: '#22e0ff',
+  barrier: '#151d2e',
+  cyan: '#22e0ff',
+  orange: '#ff7a1a',
+  white: '#f2f6ff',
+  muted: '#7b87a3',
+  ink: '#04060c',
+  gold: '#ffd24a',
+  silver: '#cfe0f5',
+  bronze: '#e08a3c',
+  danger: '#ff3b52',
+  grass: '#12303a',
+  crowd: '#1a2438',
 };
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+/** Neon glow strengths, kept together so the whole game can be dimmed or brightened at once. */
+export const GLOW = { barrier: 14, car: 18, hud: 12, particle: 8 };
 
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+export const RACE = {
+  laps: 3,
+  countdownStep: 0.75,
+  countdownFrom: 3,
+  minRacers: 4,
+  medalGold: 0.92,
+  medalSilver: 1.0,
+  medalBronze: 1.1,
+  finishHoldSec: 1.2,
+};
+
+/** Camera behaviour: how far ahead of the car it looks, and its zoom at rest and at top speed. */
+export const CAMERA = {
+  lookAheadSec: 0.35,
+  zoomFast: 0.78,
+  zoomSlow: 1.02,
+  minVisibleWidth: 900,
+  headingLerp: 2.4,
+  posLerp: 7.5,
+  shakeDecay: 6,
+};
+
+export const HUD = {
+  margin: 26,
+  gaugeRadius: 86,
+  gaugeThickness: 15,
+  minimapSize: 208,
+  messageSec: 1.6,
+};
+
+/** Nitro tank: seconds of full drain, and the charge a checkpoint or a clean drift returns. */
+export const NITRO = {
+  drainPerSec: 0.34,
+  refillPerSec: 0.05,
+  checkpointGain: 0.16,
+  driftGainPerPoint: 0.0009,
+  minToFire: 0.08,
+};
+
+/** Drift scoring: points a second at full slide, scaled by speed, and the clean-drift multiplier. */
+export const DRIFT = {
+  minAngle: 0.18,
+  fullAngle: 0.7,
+  pointsPerSec: 260,
+  cleanBonus: 1.5,
+  chainWindowSec: 0.9,
+  spinAngle: 1.22,
+};
+
+export const PHYSICS = {
+  airDrag: 0.0000062,
+  rollingResist: 0.42,
+  offRoadGripScale: 0.42,
+  offRoadDragScale: 3.1,
+  offRoadSpeedCap: 0.55,
+  wallRestitution: 0.22,
+  wallScrapeSpeedLoss: 0.55,
+  carRestitution: 0.35,
+  carSeparation: 0.62,
+  skidMarkLifeSec: 8,
+  maxSkidMarks: 620,
+  particleBudget: 460,
+};
+
+export const AUDIO = {
+  masterGain: 0.5,
+  engineGain: 0.16,
+  squealGain: 0.1,
+  impactGain: 0.3,
+  beepGain: 0.22,
+};
+
+/** Storage keys, namespaced so the game never collides with anything else on the origin. */
+export const STORAGE_KEYS = {
+  profile: 'apexrift.profile.v1',
+  bestTimes: 'apexrift.besttimes.v1',
+  settings: 'apexrift.settings.v1',
+};
+
+/** Championship: three rounds, points by finishing position, and the car unlocked by each medal. */
+export const CHAMPIONSHIP = {
+  rounds: 3,
+  pointsByPosition: [25, 18, 15, 12, 10, 8],
+  goldUnlock: 'phantom',
+};
+
+export const MEDALS = {
+  gold: { label: 'GOLD', color: PALETTE.gold },
+  silver: { label: 'SILVER', color: PALETTE.silver },
+  bronze: { label: 'BRONZE', color: PALETTE.bronze },
+  none: { label: 'FINISHED', color: PALETTE.muted },
+};
