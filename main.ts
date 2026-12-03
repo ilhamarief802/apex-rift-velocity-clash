@@ -1,20 +1,23 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// APEX RIFT: VELOCITY CLASH — the entry's entrypoint (Node 22, standard library only).
+//
+// The game is this directory's game/ folder: plain static files a desktop browser loads offline
+// (game/index.html and its ES modules under game/src/, no library and no network request). This
+// program hands the entry in: it copies game/ and screenshots/ from beside this file to /output and
+// writes /output/dossier.json, the summary the judge reads, with the vendored make.fun library.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
+//
+// Two things this file checks that the kit's starter does not, because both are bounty requirements
+// this entry could quietly break:
+//   - the entry must run offline: an external URL in game/index.html or in any module would make the
+//     browser fetch something at play time, so the run refuses rather than shipping one;
+//   - the entry must carry screenshots: a dossier with none has nothing for the judge to look at.
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
@@ -26,6 +29,61 @@ mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+
+/**
+ * Any absolute URL a browser would fetch while the game is played. `data:` and `blob:` are generated
+ * locally and cost nothing, and an `http://` inside a comment or a string that is never assigned to a
+ * fetch is still a liability, so the scan is deliberately blunt: this entry ships no absolute URL at
+ * all, and a false positive is cheaper than a disqualification.
+ */
+const ABSOLUTE_URL = /\b(?:https?:)?\/\/[a-z0-9-]+\.[a-z0-9.-]+/gi;
+
+function offlineViolations(dir: string): string[] {
+  const found: string[] = [];
+  const walk = (path: string): void => {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const full = join(path, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!/\.(?:html|js|mjs|css|json)$/i.test(entry.name)) continue;
+      const text = readFileSync(full, 'utf8');
+      // The licence header and the module docs name no host; anything that does is a real reference.
+      for (const match of text.matchAll(ABSOLUTE_URL)) {
+        const scheme = text.slice(Math.max(0, match.index - 5), match.index);
+        if (/data:$/.test(scheme) || /blob:$/.test(scheme)) continue;
+        if (match[0].startsWith('//') && !text.slice(match.index - 1, match.index).includes(':')) continue;
+        found.push(`${relative(dir, full)}: ${match[0]}`);
+      }
+    }
+  };
+  walk(dir);
+  return found;
+}
+
+const violations = offlineViolations(join(here, 'game'));
+if (violations.length > 0) {
+  console.error('main.ts: refusing this entry: the game would fetch something at play time, and this'
+    + ' competition requires a game that runs with no network request:');
+  for (const line of violations.slice(0, 10)) console.error(`  ${line}`);
+  if (violations.length > 10) console.error(`  ... and ${violations.length - 10} more`);
+  process.exitCode = 1;
+}
+
+// The judge reads this entry from its screenshots, so an entry that ships none is not the entry that
+// was built. Checked here, before the dossier is written, so a broken hand-in fails loudly.
+const shotDir = join(here, 'screenshots');
+const shots = existsSync(shotDir)
+  ? readdirSync(shotDir).filter((name) => !name.startsWith('.') && /\.(?:png|jpe?g)$/i.test(name))
+  : [];
+if (shots.length === 0) {
+  console.error('main.ts: refusing this entry: screenshots/ holds no PNG or JPEG, and the judge reads'
+    + ' this entry from its screenshots.');
+  process.exitCode = 1;
+} else {
+  console.log(`main.ts: ${shots.length} screenshot(s): ${shots.sort().join(', ')}`);
+}
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game

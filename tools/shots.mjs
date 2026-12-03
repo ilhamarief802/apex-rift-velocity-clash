@@ -49,7 +49,14 @@ for (const shot of SHOTS) {
   const file = `${OUT}/${shot.name}`;
   // The canvas is the game; screenshot the element so the page's letterboxing is not in the file.
   const canvas = await page.$('#game');
-  await canvas.screenshot({ path: file, type: 'jpeg', quality: 94 });
+  // The dossier caps a screenshot at 256 KiB, so the encoder quality is chosen to land under it.
+  // Resolution stays at 2x: sharpening a 1280x720 frame is what makes the HUD legible when the image
+  // is shrunk, and it is quality — not resolution — that spends the byte budget.
+  let quality = 92;
+  for (; quality >= 55; quality -= 4) {
+    await canvas.screenshot({ path: file, type: 'jpeg', quality });
+    if (statSync(file).size <= 256 * 1024 - 4096) break;
+  }
   const size = statSync(file).size;
   const state = await page.evaluate(() => window.__apexState);
   console.log(`${shot.name.padEnd(15)} ${String(Math.round(size / 1024)).padStart(4)} KiB  state ${state}  (${shot.label})`);
