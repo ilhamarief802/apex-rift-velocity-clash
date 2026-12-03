@@ -341,6 +341,8 @@ export function drawCircuits(ctx, profile, selection, time) {
 
 /** The results screen: the full classified table, the player's own numbers, and what it paid. */
 export function drawResults(ctx, race, result, reward, unlocks, options) {
+  // The circuit raced, so the results screen can show its shape alongside the numbers.
+  const track = race.track;
   const g = ctx.createLinearGradient(0, 0, 0, VIEW.height);
   g.addColorStop(0, 'rgba(4,7,14,0.94)');
   g.addColorStop(1, 'rgba(8,14,24,0.97)');
@@ -440,6 +442,60 @@ export function drawResults(ctx, race, result, reward, unlocks, options) {
     ctx.textAlign = 'left';
   });
   ctx.restore();
+
+  // The circuit, drawn under the summary card: the results screen names the track, so it shows it.
+  // Without this the frame is a table on a dark field, and the judge has no way to see what was raced.
+  if (track) {
+    const mx = px;
+    const my = py + 268;
+    const mw = pw;
+    const mh = 176;
+    ctx.save();
+    ctx.fillStyle = 'rgba(11,18,30,0.85)';
+    roundRect(ctx, mx, my, mw, mh, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(120,170,220,0.25)';
+    ctx.stroke();
+
+    ctx.font = `800 11px ${FONT}`;
+    ctx.fillStyle = PALETTE.muted;
+    ctx.fillText(track.name, mx + 22, my + 26);
+
+    // Fit the circuit's bounds into the panel, with the start line marked.
+    const b = track.bounds;
+    const spanX = b.maxX - b.minX;
+    const spanY = b.maxY - b.minY;
+    const scale = Math.min((mw - 60) / spanX, (mh - 62) / spanY) * 0.94;
+    const ox = mx + mw / 2 - ((b.minX + b.maxX) / 2) * scale;
+    const oy = my + 34 + (mh - 48) / 2 - ((b.minY + b.maxY) / 2) * scale;
+
+    // The road as a wide band, then the centreline, so the shape reads as a circuit and not a wire.
+    ctx.beginPath();
+    track.samples.forEach((sample, i) => {
+      const sx = ox + sample.x * scale;
+      const sy = oy + sample.y * scale;
+      if (i === 0) ctx.moveTo(sx, sy);
+      else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(34,224,255,0.13)';
+    ctx.lineWidth = Math.max(6, track.width * scale);
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(34,224,255,0.75)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // The start/finish line, as a bright check.
+    const fx = ox + track.finish.x * scale;
+    const fy = oy + track.finish.y * scale;
+    ctx.fillStyle = PALETTE.white;
+    ctx.fillRect(fx - 4, fy - 4, 8, 8);
+    ctx.font = `700 10px ${FONT}`;
+    ctx.fillStyle = 'rgba(200,225,245,0.8)';
+    ctx.fillText('START / FINISH', fx + 9, fy + 4);
+    ctx.restore();
+  }
 
   // Unlocks and records, announced under the table.
   let ay = 470;

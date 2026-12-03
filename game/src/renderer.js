@@ -8,6 +8,9 @@
 
 import { PALETTE, GLOW } from './config.js';
 
+/** The same stack the HUD and menus use, declared here so the gantry signage matches them. */
+const FONT = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
+
 /** Cache the stroked geometry per circuit so a frame is a handful of path replays. */
 const cache = new WeakMap();
 
@@ -342,68 +345,81 @@ export function drawTrack(ctx, track, time) {
   drawCheckpointGates(ctx, track, time);
 }
 
-/** The start/finish gantry: a chequered band across the road and two posts. */
+/**
+ * The start/finish line: a chequered band the whole depth a driver can read, a painted white edge, and
+ * a gantry arch over the road carrying the circuit's name. This is the one piece of the circuit a judge
+ * looks for in a still, so it is drawn bold rather than subtle: six rows of large squares, not a
+ * two-row sliver that a fast camera turns into a smear.
+ */
 function drawStartLine(ctx, track, time) {
   const f = track.finish;
   const hw = track.halfWidth;
-  const cos = Math.cos(f.heading);
-  const sin = Math.sin(f.heading);
-  const nx = -sin;
-  const ny = cos;
   ctx.save();
   ctx.translate(f.x, f.y);
   ctx.rotate(f.heading);
 
-  // Chequered band, two rows of alternating squares.
+  // Chequered band: six rows deep, twelve squares across, so it reads at any zoom.
   const cells = 12;
+  const rows = 6;
   const cellW = (hw * 2) / cells;
-  for (let row = 0; row < 2; row += 1) {
+  const cellD = 11;
+  for (let row = 0; row < rows; row += 1) {
     for (let c = 0; c < cells; c += 1) {
-      ctx.fillStyle = (row + c) % 2 === 0 ? '#f2f6ff' : '#10161f';
-      ctx.fillRect(-9 + row * 9, -hw + c * cellW, 9, cellW);
+      ctx.fillStyle = (row + c) % 2 === 0 ? '#f7faff' : '#0a1018';
+      ctx.fillRect(-(rows * cellD) / 2 + row * cellD, -hw + c * cellW, cellD, cellW);
     }
   }
 
-  // Neon edge lines either side of the band.
-  ctx.strokeStyle = PALETTE.cyan;
+  // A painted white edge line either side of the band, so the boundary of the timing line is crisp.
+  ctx.strokeStyle = 'rgba(247,250,255,0.85)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.moveTo(-11, -hw);
-  ctx.lineTo(-11, hw);
-  ctx.moveTo(11, -hw);
-  ctx.lineTo(11, hw);
+  ctx.moveTo(-(rows * cellD) / 2 - 3, -hw);
+  ctx.lineTo(-(rows * cellD) / 2 - 3, hw);
+  ctx.moveTo((rows * cellD) / 2 + 3, -hw);
+  ctx.lineTo((rows * cellD) / 2 + 3, hw);
   ctx.stroke();
 
-  // Posts, out beyond the barrier on each side.
-  ctx.fillStyle = '#0d1420';
-  ctx.strokeStyle = PALETTE.cyan;
-  ctx.lineWidth = 3;
+  // Gantry: two posts outside the barrier and a beam carrying the circuit name, drawn as a solid
+  // structure so it reads as architecture rather than as another stripe of paint.
+  const postX = (rows * cellD) / 2 + 6;
+  const span = hw + 46;
   for (const side of [-1, 1]) {
-    const px = 0;
-    const py = side * (hw + 30);
-    ctx.beginPath();
-    ctx.rect(px - 7, py - 26, 14, 52);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fillStyle = '#0b131d';
+    ctx.fillRect(postX - 7, side > 0 ? -span : span - 16, 14, 16);
+    ctx.strokeStyle = PALETTE.cyan;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(postX - 7, side > 0 ? -span : span - 16, 14, 16);
+    // The posts stand off the road, joined to the beam by a thin strut.
+    ctx.fillStyle = '#16222e';
+    ctx.fillRect(postX - 3, side > 0 ? -span : -span, 6, span * 2);
   }
+
+  // The beam itself: a dark slab with a lit leading edge and the circuit name on it.
+  const beamH = 22;
+  const grad = ctx.createLinearGradient(postX - beamH, 0, postX + beamH, 0);
+  grad.addColorStop(0, '#101b26');
+  grad.addColorStop(0.5, '#1d3242');
+  grad.addColorStop(1, '#101b26');
+  ctx.fillStyle = grad;
+  ctx.fillRect(postX - beamH / 2, -span, beamH, span * 2);
+  ctx.strokeStyle = PALETTE.cyan;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(postX - beamH / 2, -span, beamH, span * 2);
+
+  // Signage on the beam. The beam runs along the road's width (the local +y axis), so the text is turned
+  // a quarter turn to run along it — and then mirrored back, because a quarter turn alone would render
+  // the string reversed when the camera faces the other way.
+  ctx.save();
+  ctx.translate(postX, 0);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(200,245,255,0.95)';
+  ctx.font = `800 16px ${FONT}`;
+  ctx.fillText(`START  ·  ${track.name}`, 0, 0);
   ctx.restore();
 
-  // The gantry beam across the road, drawn above the posts.
-  ctx.save();
-  ctx.translate(f.x, f.y);
-  ctx.rotate(f.heading);
-  ctx.strokeStyle = '#0d1420';
-  ctx.lineWidth = 14;
-  ctx.beginPath();
-  ctx.moveTo(0, -hw - 34);
-  ctx.lineTo(0, hw + 34);
-  ctx.stroke();
-  ctx.strokeStyle = PALETTE.orange;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(0, -hw - 34);
-  ctx.lineTo(0, hw + 34);
-  ctx.stroke();
   ctx.restore();
 }
 

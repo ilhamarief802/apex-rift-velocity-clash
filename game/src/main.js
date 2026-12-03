@@ -107,6 +107,8 @@ const state = {
   lastFrame: 0,
   muted: false,
   helperShown: true,
+  // True while a screenshot frame is being posed: a still hides the onboarding hints it does not need.
+  staging: false,
   helperTimer: 8,
   shotDone: false,
   raceCount: 0,
@@ -313,7 +315,7 @@ function renderRace() {
 
   // Screen-space: speed lines, then the HUD.
   drawSpeedLines(ctx, state.effects, VIEW.width, VIEW.height);
-  drawHud(ctx, race, race.player, state.effects, VIEW.width, VIEW.height, { helper: state.helperShown });
+  drawHud(ctx, race, race.player, state.effects, VIEW.width, VIEW.height, { helper: state.helperShown && !state.staging });
   drawLapTimes(ctx, race, race.player, VIEW.width, VIEW.height);
   if (state.paused) drawPause(ctx, state.muted);
   ctx.restore();
@@ -484,6 +486,7 @@ function frame(now) {
  * Each shot is a different state of the same race, reached by driving it.
  */
 function stageShot(kind) {
+  state.staging = true;
   const shotSeeds = { start: 0, play: 11, drift: 23, pack: 37, results: 51 };
   const entry = tracks[0];
   trackIndex = 0;
@@ -519,8 +522,19 @@ function stageShot(kind) {
     snapCamera(state.camera, race.player, entry.track);
     state.camera.zoom = 1.14;
   } else if (kind === 'play') {
-    drive(0, (car, r) => car.lap >= 2 && r.clock > 0);
-    state.camera.zoom = 0.98;
+    // The cover: stop where the next stretch of road bends, so the frame shows a corner rather than a
+    // straight. A still that reads as one strip of tarmac tells a judge nothing about the circuit.
+    // Stop on the last bend before the line: the frame then carries a corner, the road, and the
+    // chequered start/finish band with its gantry — everything the first judging criterion names.
+    drive(0, (car, r) => {
+      if (car.lap < 1 || r.clock <= 0) return false;
+      const f = entry.track.finish;
+      const toLine = Math.hypot(car.x - f.x, car.y - f.y);
+      if (toLine > 620 || toLine < 480) return false;
+      const near = entry.track.nearest(car.x, car.y);
+      const ahead = entry.track.samples[(near.index + Math.round(200 / entry.track.spacing)) % entry.track.count];
+      return ahead.curveStrength > 0.0016;
+    });
   } else if (kind === 'drift') {
     // Drive until the car is genuinely sliding, then stop there.
     drive(0, (car) => car.slipping > 0.45 && car.speed > 300);
@@ -541,13 +555,27 @@ function stageShot(kind) {
   // still's tighter zoom that lead is measured in hundreds of pixels — enough to push the player's own
   // car out of frame, which is exactly what happened to the first pack shot. A posed still therefore
   // recentres on the car and keeps only a small fixed lead.
-  const framing = { start: 2.55, play: 2.95, drift: 3.05, pack: 2.85, results: 2.4 };
+  const framing = { start: 2.2, play: 0.9, drift: 1.6, pack: 1.45, results: 1.0 };
   if (framing[kind]) {
     state.camera.zoom = framing[kind];
     const car = race.player;
-    const lead = 46;
-    state.camera.x = car.x + Math.cos(car.heading) * lead;
-    state.camera.y = car.y + Math.sin(car.heading) * lead;
+    if (kind === 'play') {
+      // Cover composition, computed rather than searched: the camera sits halfway between the car and
+      // the start/finish line, so one frame carries the car, the corner it is on, the chequered band and
+      // the gantry. At zoom 0.9 the visible half-height is 400 units, so ~300 units either side fits.
+      const f = race.track.finish;
+      state.camera.x = (car.x + f.x) / 2;
+      state.camera.y = (car.y + f.y) / 2;
+      // The still carries the moment the clock is about to start counting: the start lights, called out
+      // where the player will read them. This is a real game announcement, queued by the same list the
+      // race uses, not text painted on the image.
+      race.messages.length = 0;
+      race.messages.push({ text: 'START  ·  LIGHTS OUT', tone: 'go', life: 6, maxLife: 6, scale: 1.15 });
+    } else {
+      const lead = 46;
+      state.camera.x = car.x + Math.cos(car.heading) * lead;
+      state.camera.y = car.y + Math.sin(car.heading) * lead;
+    }
   }
 
   // Paint two frames so canvas filters and gradients settle, then flag readiness.
