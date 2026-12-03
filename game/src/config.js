@@ -47,9 +47,12 @@ export const RACE = {
 
 /** Camera behaviour: how far ahead of the car it looks, and its zoom at rest and at top speed. */
 export const CAMERA = {
-  lookAheadSec: 0.35,
-  zoomFast: 0.78,
-  zoomSlow: 1.02,
+  lookAheadSec: 0.32,
+  // Zoom is in screen-pixels per world unit. The road is 134-150 units wide, so 2.15 puts it across
+  // roughly a third of a 1280-wide frame: close enough that a car reads as a car, wide enough that
+  // the corner ahead is visible. Pulling back at speed is what makes velocity legible.
+  zoomFast: 1.92,
+  zoomSlow: 2.42,
   minVisibleWidth: 900,
   headingLerp: 2.4,
   posLerp: 7.5,
@@ -60,7 +63,7 @@ export const HUD = {
   margin: 26,
   gaugeRadius: 86,
   gaugeThickness: 15,
-  minimapSize: 208,
+  minimapSize: 236,
   messageSec: 1.6,
 };
 

@@ -16,7 +16,9 @@ export function createRace({ track, carId, upgrades, rivals = RIVALS, seedRandom
   const player = createCar(baseSpec(model), { ...track.grid[3], x: track.grid[3].x, y: track.grid[3].y }, upgrades);
   player.inputSource = 'player';
   player.name = 'YOU';
-  player.color = model.accent;
+  // The player is always white-and-gold, whatever car they drive, so their car is never the same
+  // colour as a rival's in the standings or on the track.
+  player.color = '#ffd24a';
   player.progress = 0;
   player.started = false;
   player.startClock = 0;
@@ -232,7 +234,6 @@ export function stepRace(race, control, dt) {
       car.lapStart = race.clock;
       car.lap = 1;
       car.checkpoint = 0;
-      if (car === player) pushMessage(race, `LAP 1 / ${race.laps}`, 'info', 1.1);
     } else if (onLine && car.checkpoint >= gates.length) {
       car.checkpoint = 0;
       car.lap += 1;
@@ -255,9 +256,9 @@ export function stepRace(race, control, dt) {
         } else if (car.lap === race.laps) {
           pushMessage(race, 'FINAL LAP', 'warn', 1.35);
           race.finalLapShown = true;
-        } else {
-          pushMessage(race, `LAP ${car.lap} / ${race.laps}`, 'info', 1.1);
         }
+        // The lap counter in the corner already says the lap: a second, centred copy only clutters
+        // the racing line, so the middle is reserved for things the corner cannot show.
       } else if (car.lap > race.laps) {
         finishCar(race, car);
       }

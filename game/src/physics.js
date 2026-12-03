@@ -132,20 +132,36 @@ export function stepCar(car, control, dt, surface) {
   // old vector while the nose comes round, which is exactly what a drift looks like from above.
   const yawAuthority = Math.min(1, Math.abs(forward) / 170);
   const yaw = car.steerApplied * yawAuthority * Math.sign(forward || 1);
-  car.heading = wrapAngle(car.heading + yaw * dt);
-
-  // Lateral grip: the tyre pushes the sideways velocity toward zero at a rate set by the surface,
-  // the handbrake and how much of the grip the build has.
-  const grip = (handbrake ? car.driftGrip : car.grip) * gripScale;
-  const lateralRetain = Math.exp(-grip * dt);
-  lateral *= lateralRetain;
-
-  // Rotating the frame: the forward axis moved, so part of `forward` becomes `lateral`.
   const turn = yaw * dt;
-  const f2 = forward * Math.cos(turn) - lateral * Math.sin(turn);
-  const l2 = forward * Math.sin(turn) + lateral * Math.cos(turn);
-  forward = f2;
-  lateral = l2;
+
+  // The frame that matters is the one the car had *before* the nose moved. In it, the car's own
+  // forward speed stays its forward speed; only the lateral part is what the tyres failed to hold,
+  // so only that part is reduced. Rotating first and then decaying would decay the forward speed
+  // too, which is why a handbrake would produce almost no slide at all.
+  const grip = (handbrake ? car.driftGrip : car.grip) * gripScale;
+  lateral *= Math.exp(-grip * dt);
+
+  // Rotate the tyre frame under the unchanged world velocity: the nose turned by `turn`, so relative
+  // to the new heading part of the old forward speed is now sideways. That is the slide.
+  const cosT = Math.cos(turn);
+  const sinT = Math.sin(turn);
+  const newForward = forward * cosT + lateral * sinT;
+  const newLateral = lateral * cosT - forward * sinT;
+  car.heading = wrapAngle(car.heading + turn);
+  forward = newForward;
+  lateral = newLateral;
+
+  // Self-aligning torque: real tyres pull the car back toward the direction it is actually travelling,
+  // which is what turns a spin into a drift. Without it the car keeps rotating until it is sideways
+  // and has lost all its speed; with it, a slide settles into an angle you can hold and steer.
+  if (Math.abs(forward) > 40) {
+    const align = Math.atan2(lateral, Math.abs(forward));
+    const over = Math.max(0, Math.abs(align) - 0.32);
+    const restoring = Math.min(1, over * 2.2) * 5.4 * Math.sign(align);
+    // Applied against the slide, scaled by speed so a slow car is not yanked around.
+    const authority = Math.min(1, Math.abs(forward) / 320);
+    car.heading = wrapAngle(car.heading - restoring * authority * dt * Math.sign(forward || 1));
+  }
 
   car.vx = forward * Math.cos(car.heading) - lateral * Math.sin(car.heading);
   car.vy = forward * Math.sin(car.heading) + lateral * Math.cos(car.heading);
