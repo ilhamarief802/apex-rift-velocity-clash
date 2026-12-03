@@ -114,6 +114,8 @@ export const STORAGE_KEYS = {
   profile: 'apexrift.profile.v1',
   bestTimes: 'apexrift.besttimes.v1',
   settings: 'apexrift.settings.v1',
+  // Per-circuit lap ghosts: ghost.js appends the circuit id, e.g. 'apexrift.ghost.v1.halcyon'.
+  ghost: 'apexrift.ghost.v1',
 };
 
 /** Championship: three rounds, points by finishing position, and the car unlocked by each medal. */

@@ -113,10 +113,12 @@ await page.evaluate(() => {
   }, 16);
 });
 await page.keyboard.down('ArrowUp');
-await page.waitForTimeout(1600);
+// Build real speed first, and confirm it: a handbrake at 40 units/s cannot slide, which is what
+// made this check flake (the car sometimes entered the corner still recovering from the brake test).
+await page.waitForFunction(() => window.__apex.race?.player?.speed > 420, { timeout: 6000 }).catch(() => {});
 await page.keyboard.down('ArrowRight');
 await page.keyboard.down('Space');
-await page.waitForTimeout(900);
+await page.waitForTimeout(1100);
 const drift = await page.evaluate(() => {
   clearInterval(window.__driftTimer);
   const p = window.__apex.race.player;

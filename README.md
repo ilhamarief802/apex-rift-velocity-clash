@@ -95,6 +95,15 @@ does. A rubber band of a few percent keeps the pack together without erasing a m
 
 Measured field spread over three laps: **4–6 seconds** across six cars.
 
+### Your ghost
+
+Your best lap on a circuit is recorded at the simulation's own fixed step and replayed on later laps as
+a translucent car. It is the cheapest honest rival in the game: no AI, no rubber band, just the line you
+actually drove. A slower lap never replaces a faster one, the save is keyed per circuit so a record set
+on one track cannot appear on another, and a corrupt or half-written save degrades to "no ghost" instead
+of stopping the game. `tools/test-ghost-live.mjs` records a real lap in Chromium, reloads the page and
+checks the ghost replays at a real position on its own circuit.
+
 ## Source layout
 
 `main.ts` is the entrypoint the grader runs: it copies `game/` and `screenshots/` to the output

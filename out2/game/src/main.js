@@ -39,6 +39,12 @@ import { drawHud, drawLapTimes } from './hud.js';
 import { drawTitle, drawGarage, drawCircuits, drawResults, drawPause, dim } from './menus.js';
 import { createAudio } from './audio.js';
 import { loadProfile, saveProfile } from './storage.js';
+import * as ghostStore from './storage.js';
+import { findModel } from './vehicle.js';
+import {
+  createGhost, ghostBeginLap, ghostEndLap, ghostRecord, ghostLoad, ghostSave,
+  ghostSample, drawGhost,
+} from './ghost.js';
 import { defaultProfile, applyRaceResult, buyUpgrade, selectCar } from './progression.js';
 import { makeRandom } from './random.js';
 
@@ -106,6 +112,45 @@ const state = {
   raceCount: 0,
 };
 
+// ---- the lap ghost ----
+
+/**
+ * One fixed step of the ghost. Recording starts the moment the standing start releases the car and
+ * ends when the finish line completes the lap; `ghostEndLap` keeps the recording only when it beat the
+ * saved record, so a slow lap can never replace a fast one.
+ */
+function stepGhost(player, wasStarted, lapsBefore, step = STEP) {
+  const ghost = state.ghost;
+  if (!ghost) return;
+  if (player.started && !wasStarted) {
+    ghostBeginLap(ghost);
+    state.ghostRecording = true;
+    return;
+  }
+  if (!state.ghostRecording) return;
+  ghostRecord(ghost, player, step);
+  // A lap closes when a *timed* lap appears. The standing start bumps `lap` from 0 to 1 without adding
+  // a time, so watching `lap` alone ended the recording on the start line with no lap to save.
+  if (player.lapTimes.length > lapsBefore) {
+    state.ghostRecording = false;
+    ghostEndLap(ghost, player.lapTimes[player.lapTimes.length - 1]);
+    if (ghost.best) {
+      ghostSave(ghost, tracks[trackIndex].track.id, ghostStore);
+      state.ghostLap = ghost.best.lapTime;
+    }
+  }
+}
+
+/** Where the ghost is on the road right now, or null when there is nothing saved to replay. */
+function ghostPoseNow() {
+  const ghost = state.ghost;
+  const race = state.race;
+  if (!ghost || !ghost.best || !race) return null;
+  const player = race.player;
+  if (!player.started || player.finished) return null;
+  return ghostSample(ghost, race.clock - player.startClock);
+}
+
 // ---- race lifecycle ----
 
 function startRace(options = {}) {
@@ -118,6 +163,12 @@ function startRace(options = {}) {
   });
   state.race = race;
   state.effects = createEffects();
+  // The lap ghost: the player's own best lap on this circuit, replayed as a translucent car. A record
+  // set on one circuit must never leak onto another, so it is loaded by circuit id.
+  state.ghost = createGhost();
+  ghostLoad(state.ghost, entry.track.id, ghostStore);
+  state.ghostLap = state.ghost.best ? state.ghost.best.lapTime : null;
+  state.ghostRecording = false;
   state.result = null;
   state.reward = null;
   state.unlocks = [];
@@ -179,7 +230,10 @@ function updateRace(dt) {
   state.accumulator += dt;
   let steps = 0;
   while (state.accumulator >= STEP && steps < 5) {
+    const wasStarted = player.started;
+    const lapsBefore = player.lapTimes.length;
     stepRace(race, state.paused ? emptyControl() : control, STEP);
+    stepGhost(player, wasStarted, lapsBefore);
     stepEffects(state.effects, STEP);
     emitDrift(state.effects, player, STEP);
     if (player.wallHit > 0.15 && player.lastImpact > 0) {
@@ -241,6 +295,14 @@ function renderRace() {
   // Scenery last of the world layers: its barrier sits just outside the kerb, so drawing it before the
   // road would let the road's own shoulder stroke paint over it.
   drawScenery(ctx, track, state.clock);
+
+  // The ghost, under the live cars and translucent: it is a memory of a lap, not an opponent. It is
+  // sampled from the player's own best lap on this circuit, so it shows a cleaner line, never a rival.
+  const ghostPose = ghostPoseNow();
+  if (ghostPose) {
+    const spec = findModel(profile.selectedCar);
+    drawGhost(ctx, ghostPose, { length: spec.length, width: spec.width, accent: '#d8ecff' }, 0.26);
+  }
 
   // Cars, player last so it is never hidden by a rival.
   const others = race.cars.filter((car) => car !== race.player);
@@ -474,8 +536,19 @@ function stageShot(kind) {
   // Framing per shot: a still can be composed tighter than a driving view, because a driver needs to
   // see the braking zone ahead and a cover photograph does not. This is a camera position in the real
   // game, applied through the same zoom the game uses — never an edit of the frame.
+  //
+  // The follow camera leads the car by its speed (that is what makes driving feel fast), and at a
+  // still's tighter zoom that lead is measured in hundreds of pixels — enough to push the player's own
+  // car out of frame, which is exactly what happened to the first pack shot. A posed still therefore
+  // recentres on the car and keeps only a small fixed lead.
   const framing = { start: 2.55, play: 2.95, drift: 3.05, pack: 2.85, results: 2.4 };
-  if (framing[kind]) state.camera.zoom = framing[kind];
+  if (framing[kind]) {
+    state.camera.zoom = framing[kind];
+    const car = race.player;
+    const lead = 46;
+    state.camera.x = car.x + Math.cos(car.heading) * lead;
+    state.camera.y = car.y + Math.sin(car.heading) * lead;
+  }
 
   // Paint two frames so canvas filters and gradients settle, then flag readiness.
   if (state.screen === 'results') renderResults();
@@ -549,6 +622,24 @@ window.__apex = {
   get state() { return state.screen; },
   get race() { return state.race; },
   get profile() { return profile; },
+  // The test hooks below expose the live objects a browser test must drive and read: the race state a
+  // step changes, the circuits, the ghost, and the same fixed-step advance the frame loop uses.
+  get live() { return state; },
+  get tracks() { return tracks; },
+  get trackIndex() { return trackIndex; },
+  set trackIndex(value) { trackIndex = value; },
+  step(control, dt) {
+    if (!state.race) return;
+    const player = state.race.player;
+    const wasStarted = player.started;
+    const lapsBefore = player.lapTimes.length;
+    stepRace(state.race, control, dt);
+    stepGhost(player, wasStarted, lapsBefore);
+    stepEffects(state.effects, dt);
+    emitDrift(state.effects, player, dt);
+    updateCamera(state.camera, player, state.race.track, dt);
+  },
+  ghostPoseNow,
   startRace,
   stageShot,
 };

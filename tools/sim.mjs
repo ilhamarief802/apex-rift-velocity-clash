@@ -38,13 +38,33 @@ function autopilot(race) {
 
 let steps = 0;
 const maxSteps = 60 * 260;
-while (race.state !== 'finished' && steps < maxSteps) {
+// Run until every car has finished, not just the player. Stopping at the player's flag made rivals
+  // read as "DNF" and their lap times look a lap down, which is a lie about the race: they are still
+  // driving. A tool whose output misstates the simulation is worse than no tool.
+  while (steps < maxSteps && !race.cars.every((c) => c.finished)) {
   stepRace(race, autopilot(race), dt);
   steps += 1;
 }
 
 console.log(`track ${trackId}  car ${carId}  sim ${(steps / 60).toFixed(1)}s  state ${race.state}`);
-for (const row of race.results ? race.results.rows : []) {
+// Classify from the cars themselves, not from `race.results`: that snapshot was built when the player
+// crossed the line, so reading it after the field has finished reports every rival as a non-finisher.
+const classified = [...race.cars].sort((a, b) => {
+  if (a.finished && b.finished) return a.finishTime - b.finishTime;
+  if (a.finished) return -1;
+  if (b.finished) return 1;
+  return b.progress - a.progress;
+});
+for (const [index, car] of classified.entries()) {
+  const row = {
+    position: index + 1,
+    name: car === race.player ? 'YOU' : car.name,
+    finished: car.finished,
+    time: car.finishTime,
+    laps: car.lapTimes,
+    bestLap: car.bestLap,
+    drift: car === race.player ? car.driftScore : 0,
+  };
   console.log(
     `  P${row.position} ${String(row.name).padEnd(8)} ${row.finished ? formatTime(row.time) : 'DNF     '} ` +
     `laps ${row.laps.map((l) => l.toFixed(2)).join(' ')}  best ${row.bestLap ? formatTime(row.bestLap) : '--'}  drift ${row.drift}`,
